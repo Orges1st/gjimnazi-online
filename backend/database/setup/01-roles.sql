@@ -10,6 +10,14 @@ BEGIN
     RAISE EXCEPTION 'Roli gjimnazi_app mungon. Nuk u ndryshua asgjë.';
   END IF;
 
+  -- EXISTS kthen gjithmonë true ose false, kurrë NULL.
+  IF NOT EXISTS (SELECT 1 FROM pg_database
+                  WHERE datname = 'gjimnazi_online'
+                    AND datdba = to_regrole('gjimnazi_app'))
+  THEN
+    RAISE EXCEPTION 'gjimnazi_online mungon ose ka pronar tjetër. Nuk u ndryshua asgjë.';
+  END IF;
+
   IF EXISTS (SELECT 1 FROM pg_hba_file_rules WHERE error IS NOT NULL)
      OR current_setting('unix_socket_directories') <> ''
      OR (SELECT array_agg(concat_ws(' ', type, array_to_string(database, ','),

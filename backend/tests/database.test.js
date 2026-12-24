@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import { createPool, poolDefaults } from '../src/config/create-pool.js';
 import { loadEnvFileIfPresent } from '../src/config/load-env-file.js';
-import { assertTestTarget, readTestDatabaseUrl } from './helpers/database-guard.js';
+import {
+  assertTestTarget,
+  isHbaRejection,
+  readTestDatabaseUrl,
+} from './helpers/database-guard.js';
 
 // Lexohet vetëm .env.test dhe vetëm TEST_DATABASE_URL, kurrë DATABASE_URL.
 loadEnvFileIfPresent(new URL('../.env.test', import.meta.url));
@@ -34,8 +38,13 @@ const identity = 'SELECT current_database() AS database, current_user AS user';
 describe('databaza test', { skip }, () => {
   let pool;
 
-  before(() => {
+  // Asnjë test nuk nis pa e konfirmuar serveri databazën dhe rolin.
+  before(async () => {
     pool = createPool(url);
+
+    const { rows } = await pool.query(identity);
+
+    assertTestTarget(rows[0]);
   });
 
   after(async () => {
@@ -67,7 +76,13 @@ describe('databaza test', { skip }, () => {
               const client = await forbidden.connect();
               client.release();
             },
-            { code: '28000' },
+            (error) => {
+              assert.ok(
+                isHbaRejection(error),
+                `Pritej refuzim nga pg_hba.conf, erdhi ${error.code}: ${error.message}`,
+              );
+              return true;
+            },
           );
         } finally {
           await forbidden.end();

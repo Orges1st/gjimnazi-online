@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inspect } from 'node:util';
-import { readTestDatabaseUrl } from './helpers/database-guard.js';
+import { isHbaRejection, readTestDatabaseUrl } from './helpers/database-guard.js';
 
 const read = (value) => readTestDatabaseUrl({ TEST_DATABASE_URL: value });
 const base = 'postgres://gjimnazi_test:p@localhost/gjimnazi_online_test';
@@ -35,4 +35,26 @@ test('gabimi për URL të pavlefshme nuk e nxjerr fjalëkalimin', () => {
     () => read('postgres://gjimnazi_test:ab#SEKRET@localhost/gjimnazi_online_test'),
     (error) => !inspect(error).includes('SEKRET'),
   );
+});
+
+test('njeh refuzimin nga një rregull reject', () => {
+  const error = {
+    code: '28000',
+    message: 'pg_hba.conf rejects connection for host "127.0.0.1", no encryption',
+  };
+
+  assert.equal(isHbaRejection(error), true);
+});
+
+test('nuk pranon gabime të tjera si provë të pg_hba.conf', () => {
+  const others = [
+    { code: '28000', message: 'role "gjimnazi_test" is not permitted to log in' },
+    { code: '28000', message: 'no pg_hba.conf entry for host "127.0.0.1"' },
+    { code: '28P01', message: 'password authentication failed' },
+    { code: 'ECONNREFUSED', message: 'connect ECONNREFUSED 127.0.0.1:5432' },
+  ];
+
+  for (const error of others) {
+    assert.equal(isHbaRejection(error), false, error.message);
+  }
 });

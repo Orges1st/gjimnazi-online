@@ -1,6 +1,30 @@
--- Vetëm lexon. Dështon me ERROR nëse gjendja pas fazës A nuk është e saktë.
+-- Vetëm lexon. Ekzekutohet PARA aktivizimit të LOGIN për rolet e reja.
+-- Dështon me ERROR nëse gjendja pas fazës A nuk është e saktë.
 \set ON_ERROR_STOP on
 \pset pager off
+SET default_transaction_read_only = on;
+
+-- Së pari ekzistenca: pa të, kontrollet më poshtë nuk kanë kuptim.
+DO $$
+DECLARE
+  missing text;
+BEGIN
+  SELECT string_agg(item, ', ') INTO missing FROM (
+    SELECT 'roli ' || name AS item
+      FROM unnest(ARRAY['gjimnazi_app', 'gjimnazi_test', 'gjimnazi_migrator']) AS name
+     WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = name)
+    UNION ALL
+    SELECT 'databaza ' || name
+      FROM unnest(ARRAY['gjimnazi_online', 'gjimnazi_online_test']) AS name
+     WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = name)
+  ) x;
+
+  IF missing IS NOT NULL THEN
+    RAISE EXCEPTION 'Verifikimi dështoi. Mungojnë: %', missing;
+  END IF;
+END
+$$;
+
 \connect gjimnazi_online_test
 SET default_transaction_read_only = on;
 
@@ -11,6 +35,7 @@ SELECT rule_number, type, database, user_name, address, netmask, auth_method, er
 DO $$
 DECLARE
   first_rules text[];
+  role_name text;
   problems text[] := '{}';
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_hba_file_rules WHERE error IS NOT NULL) THEN
@@ -37,13 +62,36 @@ BEGIN
     problems := problems || 'katër rregullat e para nuk janë ato të pritura'::text;
   END IF;
 
+  -- Rolet e reja nuk duhet të kenë ende LOGIN.
+  FOREACH role_name IN ARRAY ARRAY['gjimnazi_test', 'gjimnazi_migrator'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name AND rolcanlogin) THEN
+      problems := problems || format('%s ka tashmë LOGIN', role_name);
+    END IF;
+  END LOOP;
+
+  -- Asnjë nga tri rolet nuk ka atribute administratori apo anëtarësi.
+  FOREACH role_name IN ARRAY ARRAY['gjimnazi_app', 'gjimnazi_test', 'gjimnazi_migrator'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles
+                WHERE rolname = role_name
+                  AND (rolsuper OR rolcreatedb OR rolcreaterole
+                       OR rolreplication OR rolbypassrls)) THEN
+      problems := problems || format('%s ka atribute administratori', role_name);
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM pg_auth_members
+                WHERE member = to_regrole(role_name)
+                   OR roleid = to_regrole(role_name)) THEN
+      problems := problems || format('%s ka anëtarësi rolesh', role_name);
+    END IF;
+  END LOOP;
+
   IF (SELECT datdba::regrole::text FROM pg_database
-       WHERE datname = 'gjimnazi_online') <> 'gjimnazi_app' THEN
-    problems := problems || 'pronari i gjimnazi_online ka ndryshuar'::text;
+       WHERE datname = 'gjimnazi_online') IS DISTINCT FROM 'gjimnazi_app' THEN
+    problems := problems || 'pronari i gjimnazi_online nuk është gjimnazi_app'::text;
   END IF;
 
   IF (SELECT datdba::regrole::text FROM pg_database
-       WHERE datname = current_database()) <> 'gjimnazi_migrator' THEN
+       WHERE datname = 'gjimnazi_online_test') IS DISTINCT FROM 'gjimnazi_migrator' THEN
     problems := problems || 'pronar i gabuar i databazës test'::text;
   END IF;
 

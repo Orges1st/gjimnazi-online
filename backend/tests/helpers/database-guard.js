@@ -13,6 +13,15 @@ export function assertTestTarget({ database, user }) {
   }
 }
 
+// Kodi 28000 nuk mjafton: e japin edhe një rol NOLOGIN dhe mungesa e rregullit.
+// Mesazhi pritet në anglisht; në gjuhë tjetër testi dështon, nuk kalon.
+export function isHbaRejection(error) {
+  return (
+    error?.code === '28000' &&
+    error.message.includes('pg_hba.conf rejects connection')
+  );
+}
+
 export function readTestDatabaseUrl(source) {
   const value = source.TEST_DATABASE_URL?.trim();
 
@@ -35,6 +44,8 @@ export function readTestDatabaseUrl(source) {
   }
 
   // Parametrat si ?host= do ta zëvendësonin adresën e kontrolluar.
+  // KUFIZIM: "localhost" mund të jetë tunel drejt një serveri të largët.
+  // Këtë nuk e zbulon as kontrolli i adresës, as ai i portës.
   if (
     !['postgres:', 'postgresql:'].includes(url.protocol) ||
     !localHosts.includes(url.hostname) ||
