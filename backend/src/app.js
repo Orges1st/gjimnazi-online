@@ -2,11 +2,11 @@ import path from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
-import { healthRouter } from './modules/health/health.routes.js';
+import { createHealthRouter } from './modules/health/health.routes.js';
 
 const frontendDir = path.resolve(import.meta.dirname, '../../frontend');
 
-export function createApp() {
+export function createApp({ checkDatabase }) {
   const app = express();
 
   // Header-at e sigurisë. Lejohen vetëm burimet nga vetë faqja jonë.
@@ -26,7 +26,7 @@ export function createApp() {
 
   app.use(express.json({ limit: '100kb' }));
 
-  app.use('/api/health', healthRouter);
+  app.use('/api/health', createHealthRouter(checkDatabase));
 
   // Çdo adresë tjetër nën /api që nuk ekziston.
   app.use('/api', (req, res) => {
