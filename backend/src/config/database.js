@@ -1,17 +1,12 @@
-import pg from 'pg';
 import { env } from './env.js';
+import { createPool } from './create-pool.js';
 import { describeError } from '../utils/describe-error.js';
 
 if (!env.databaseUrl) {
   throw new Error('Mungon DATABASE_URL. Shikoni backend/.env.example.');
 }
 
-const { Pool } = pg;
-
-export const pool = new Pool({
-  connectionString: env.databaseUrl,
-  connectionTimeoutMillis: 5000,
-});
+export const pool = createPool(env.databaseUrl);
 
 pool.on('error', (error) => {
   console.error('Gabim në lidhjen me PostgreSQL:', describeError(error));
