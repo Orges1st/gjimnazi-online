@@ -1,0 +1,19 @@
+/* Ngjyrat dhe masat e dizajnit Clean Light. Ndryshohen vetëm këtu. */
+:root {
+  --color-background: #ffffff;
+  --color-surface: #eef6ff;
+  --color-border: #d6e4f5;
+  --color-text: #0f2347;
+  --color-muted: #4a6591;
+  --color-accent: #1f6fd1;
+
+  --font-base: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 2rem;
+  --space-4: 3.5rem;
+
+  --radius: 12px;
+  --content-width: 64rem;
+}
