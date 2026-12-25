@@ -25,6 +25,14 @@ test('refuzon serverin e largët dhe parametrat', () => {
   assert.throws(() => read(base.replace('localhost', 'db.example.com')), /lokale/);
   assert.throws(() => read(`${base}?host=db.example.com`), /lokale/);
 });
+test('pranon portën 5432 dhe e vendos kur mungon', () => {
+  assert.equal(read(base).includes(':5432/'), true);
+  assert.equal(read(base.replace('/gjimnazi_online_test', ':5432/gjimnazi_online_test')).includes(':5432/'), true);
+});
+
+test('refuzon portat e tjera', () => {
+  assert.throws(() => read(base.replace('/gjimnazi_online_test', ':5433/gjimnazi_online_test')), /5432/);
+});
 
 test('nuk përdor DATABASE_URL si zëvendësim', () => {
   assert.equal(readTestDatabaseUrl({ DATABASE_URL: base }), null);

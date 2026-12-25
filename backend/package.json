@@ -10,7 +10,8 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "test:db": "node --test tests/database.test.js"
+    "test:db": "node --test tests/database.test.js",
+    "migrate": "node scripts/migrate.js"
   },
   "dependencies": {
     "express": "5.3.0",

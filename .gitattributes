@@ -1,0 +1,2 @@
+# Migrimet ruhen me LF edhe në Windows.
+backend/database/migrations/*.sql text eol=lf

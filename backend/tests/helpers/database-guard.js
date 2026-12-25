@@ -2,6 +2,9 @@
 export const testDatabase = 'gjimnazi_online_test';
 export const testRole = 'gjimnazi_test';
 const localHosts = ['localhost', '127.0.0.1'];
+// KUJDES: localhost mund të jetë tunel drejt një serveri të largët.
+// Kontrolli i hostit dhe portës nuk e provon vetvetiu vendndodhjen e serverit.
+const databasePort = '5432';
 
 export function assertTestTarget({ database, user }) {
   if (database !== testDatabase) {
@@ -44,8 +47,6 @@ export function readTestDatabaseUrl(source) {
   }
 
   // Parametrat si ?host= do ta zëvendësonin adresën e kontrolluar.
-  // KUFIZIM: "localhost" mund të jetë tunel drejt një serveri të largët.
-  // Këtë nuk e zbulon as kontrolli i adresës, as ai i portës.
   if (
     !['postgres:', 'postgresql:'].includes(url.protocol) ||
     !localHosts.includes(url.hostname) ||
@@ -55,7 +56,14 @@ export function readTestDatabaseUrl(source) {
     throw new Error('TEST_DATABASE_URL duhet të jetë lokale dhe pa parametra.');
   }
 
+  if (url.port !== '' && url.port !== databasePort) {
+    throw new Error(`TEST_DATABASE_URL duhet të përdorë portën ${databasePort}.`);
+  }
+
   assertTestTarget(target);
 
-  return value;
+  // Parandalon ndikimin e PGPORT kur porta mungon në URL.
+  url.port = databasePort;
+
+  return url.href;
 }
