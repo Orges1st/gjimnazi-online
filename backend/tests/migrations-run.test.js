@@ -14,9 +14,12 @@ const goodIdentity = {
   database: target.database,
   user: target.user,
   session_user: target.user,
-  superuser: false,
+  elevated: false,
+  has_memberships: false,
   owner: target.user,
   runtime_role_exists: true,
+  runtime_elevated: false,
+  runtime_has_memberships: false,
 };
 const migrations = [1, 2].map((version) => ({
   version,
@@ -184,9 +187,16 @@ test('identiteti i gabuar ndalet para çdo ndryshimi', async () => {
     { database: 'postgres' },
     { user: 'postgres' },
     { session_user: 'postgres' },
-    { superuser: true },
+    { elevated: true },
+    { elevated: undefined },
+    { has_memberships: true },
+    { has_memberships: undefined },
     { owner: 'gjimnazi_app' },
     { runtime_role_exists: false },
+    { runtime_elevated: true },
+    { runtime_elevated: undefined },
+    { runtime_has_memberships: true },
+    { runtime_has_memberships: undefined },
   ];
 
   for (const change of wrong) {
@@ -356,4 +366,42 @@ test('pa bllokimin e transaksionit ose me version të regjistruar, SQL nuk ekzek
     assert.equal(count(db, 'COMMIT'), 0);
     assert.equal(count(db, 'ROLLBACK'), 1);
   }
+});
+
+test('kontrolli i identitetit përfshin atributet dhe anëtarësitë, jo LOGIN', async () => {
+  const db = fakeDatabase();
+
+  await getStatus({ connect: db.connect, target, migrations });
+
+  const { text, values } = db.clients[0].queries[0];
+
+  for (const column of [
+    'rolsuper',
+    'rolcreatedb',
+    'rolcreaterole',
+    'rolreplication',
+    'rolbypassrls',
+  ]) {
+    assert.ok(text.includes(`r.${column}`), column);
+    assert.ok(text.includes(`rt.${column}`), column);
+  }
+
+  assert.match(text, /m\.member = r\.oid OR m\.roleid = r\.oid/);
+  assert.match(text, /m\.member = rt\.oid/);
+  assert.doesNotMatch(text, /rolcanlogin/);
+  assert.deepEqual(values, [target.runtimeRole]);
+});
+
+test('status gjithashtu refuzon një identitet të pasigurt', async () => {
+  const db = fakeDatabase({
+    identity: { ...goodIdentity, has_memberships: true },
+  });
+
+  await assert.rejects(
+    getStatus({ connect: db.connect, target, migrations }),
+    /anëtarësi/,
+  );
+
+  assert.equal(db.texts().length, 1);
+  assert.ok(db.allEnded());
 });

@@ -63,3 +63,49 @@ test('emri i gabuar, numri 0000, përsëritja dhe skedari bosh refuzohen', async
     await assert.rejects(loadMigrations(directory), message);
   }
 });
+
+const sqlBytes = (...middle) =>
+  Buffer.concat([Buffer.from("SELECT '"), Buffer.from(middle), Buffer.from("';")]);
+
+test('UTF-8 i pavlefshëm refuzohet me emrin e skedarit', async (t) => {
+  const cases = {
+    'ë në Windows-1252 (0xEB)': sqlBytes(0x4c, 0xeb, 0x6e, 0x64, 0x61),
+    '0xEB në fund të skedarit': Buffer.from([0x53, 0xeb]),
+    'sekuencë e prerë': sqlBytes(0xc3),
+    'sekuencë tepër e gjatë': sqlBytes(0xc0, 0xaf),
+    'UTF-16LE me BOM': Buffer.from('\uFEFFSELECT 1;', 'utf16le'),
+  };
+
+  for (const [label, content] of Object.entries(cases)) {
+    const directory = await withDirectory(t, { '0001_a.sql': content });
+
+    await assert.rejects(
+      loadMigrations(directory),
+      /nuk është UTF-8 i vlefshëm: 0001_a\.sql/,
+      label,
+    );
+  }
+});
+
+test('UTF-16 pa BOM refuzohet për shkak të bajteve NUL', async (t) => {
+  const directory = await withDirectory(t, {
+    '0001_a.sql': Buffer.from('SELECT 1;', 'utf16le'),
+  });
+
+  await assert.rejects(loadMigrations(directory), /bajte NUL/);
+});
+
+test('shkronjat shqipe në UTF-8 ruhen, me ose pa BOM dhe CRLF', async (t) => {
+  const plain = "SELECT 'Lënda, Çelësi';\n";
+  const directory = await withDirectory(t, {
+    '0001_a.sql': plain,
+    '0002_b.sql': `\uFEFF${plain.replace('\n', '\r\n')}`,
+  });
+
+  const [first, second] = await loadMigrations(directory);
+
+  assert.equal(first.sql, plain);
+  assert.equal(second.sql, plain);
+  assert.equal(first.checksum, checksum(plain));
+  assert.equal(second.checksum, first.checksum);
+});

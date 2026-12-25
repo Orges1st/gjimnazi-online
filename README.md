@@ -230,9 +230,17 @@ Nga dosja `backend`:
 - `npm.cmd test` ekzekuton të gjitha testet. Testet e databazës anashkalohen kur mungon `TEST_DATABASE_URL`.
 - `npm.cmd run test:db` ekzekuton vetëm testet e databazës dhe dështon kur mungon konfigurimi.
 
-`TEST_DATABASE_URL` lexohet nga `backend/.env.test`; një variabël me të njëjtin emër që ekziston në terminal ka përparësi. Testet nuk përdorin `DATABASE_URL`. Ato pranojnë vetëm rolin `gjimnazi_test`, databazën `gjimnazi_online_test` dhe adresën `localhost` ose `127.0.0.1`.
+`TEST_DATABASE_URL` lexohet nga `backend/.env.test`; një variabël me të njëjtin emër që ekziston në terminal ka përparësi. Testet nuk përdorin `DATABASE_URL`. Ato pranojnë vetëm rolin `gjimnazi_test`, databazën `gjimnazi_online_test`, adresën `localhost` ose `127.0.0.1` dhe portën 5432 (ose pa port).
 
 **Kufizim:** `localhost` mund të jetë një tunel (SSH, proxy) drejt një serveri të largët, dhe testet nuk e zbulojnë këtë. Kufizimi i portës nuk do ta parandalonte. Mos i ekzekutoni testet kur porta e PostgreSQL përcillet diku tjetër.
+
+## Migrimet
+
+Ndryshimet e skemës ruhen te `backend/database/migrations/` dhe ekzekutohen vetëm me dorë, kurrë nga serveri.
+
+⚠️ **Ende mos i ekzekutoni.** Rolet që kërkon runner-i krijohen në fazën B. `test` përdoret nga faza B7, `dev` nga B8.
+
+Rregullat, kontrollet dhe komandat: [backend/database/migrations/README.md](backend/database/migrations/README.md).
 
 ## Struktura
 
@@ -240,3 +248,4 @@ Nga dosja `backend`:
 - `backend/` – serveri Node.js me Express dhe PostgreSQL
 - `backend/database/inspection/` – kontrolle që vetëm lexojnë
 - `backend/database/setup/` – rolet dhe lejet
+- `backend/database/migrations/` – ndryshimet e skemës

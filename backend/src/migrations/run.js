@@ -9,15 +9,28 @@ import { planMigrations } from './plan.js';
 export const executeMigrationSql =
   "DO $$ BEGIN EXECUTE current_setting('gjimnazi.migration_sql'); END $$";
 
+// Atributet që nuk lejohen as te migratori, as te roli runtime.
+const elevatedAttributes = (alias) =>
+  ['rolsuper', 'rolcreatedb', 'rolcreaterole', 'rolreplication', 'rolbypassrls']
+    .map((column) => `${alias}.${column}`)
+    .join(' OR ');
+
+// rolcanlogin nuk kontrollohet: modeli i LOGIN/NOLOGIN vendoset në fazat B4-B7.
 const identitySql = `
   SELECT current_database() AS database,
          current_user AS "user",
          session_user AS session_user,
-         r.rolsuper AS superuser,
+         (${elevatedAttributes('r')}) AS elevated,
+         EXISTS (SELECT 1 FROM pg_auth_members m
+                  WHERE m.member = r.oid OR m.roleid = r.oid) AS has_memberships,
          (SELECT pg_get_userbyid(d.datdba) FROM pg_database d
            WHERE d.datname = current_database()) AS owner,
-         to_regrole($1::text) IS NOT NULL AS runtime_role_exists
+         rt.oid IS NOT NULL AS runtime_role_exists,
+         coalesce(${elevatedAttributes('rt')}, false) AS runtime_elevated,
+         EXISTS (SELECT 1 FROM pg_auth_members m
+                  WHERE m.member = rt.oid) AS runtime_has_memberships
     FROM pg_roles r
+    LEFT JOIN pg_roles rt ON rt.rolname = $1::text
    WHERE r.rolname = current_user`;
 
 function trackingTable(schema) {
@@ -45,17 +58,36 @@ async function verifyIdentity(client, target) {
     identity?.database !== target.database ||
     identity.user !== target.user ||
     identity.session_user !== target.user ||
-    identity.superuser !== false ||
     identity.owner !== target.user
   ) {
     throw new Error(
-      `Migrimi u ndal: duhet roli ${target.user}, pa superuser, ` +
+      `Migrimi u ndal: duhet roli ${target.user} ` +
         `si pronar i databazës ${target.database}.`,
     );
   }
 
+  // "!== false": një vlerë që mungon llogaritet si dështim.
+  if (identity.elevated !== false) {
+    throw new Error(`Migrimi u ndal: ${target.user} ka atribute administratori.`);
+  }
+
+  // Migratori nuk është anëtar i asnjë roli dhe askush nuk është anëtar i tij.
+  if (identity.has_memberships !== false) {
+    throw new Error(`Migrimi u ndal: ${target.user} ka anëtarësi rolesh.`);
+  }
+
   if (identity.runtime_role_exists !== true) {
     throw new Error(`Migrimi u ndal: mungon roli ${target.runtimeRole}.`);
+  }
+
+  // Roli runtime mund të ketë anëtarë, por vetë nuk trashëgon nga askush.
+  if (
+    identity.runtime_elevated !== false ||
+    identity.runtime_has_memberships !== false
+  ) {
+    throw new Error(
+      `Migrimi u ndal: ${target.runtimeRole} ka atribute ose anëtarësi të papritura.`,
+    );
   }
 }
 

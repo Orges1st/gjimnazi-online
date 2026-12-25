@@ -9,6 +9,28 @@ export const migrationsDirectory = new URL(
 
 const fileNamePattern = /^(\d{4})_[a-z0-9]+(?:_[a-z0-9]+)*\.sql$/;
 
+// fatal: bajtet e pavlefshme hedhin gabim, në vend që të bëhen "\uFFFD".
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+
+function decodeSql(bytes, name) {
+  let text;
+
+  try {
+    text = utf8.decode(bytes);
+  } catch (error) {
+    throw new Error(`Migrimi nuk është UTF-8 i vlefshëm: ${name}`, {
+      cause: error,
+    });
+  }
+
+  // UTF-16 pa BOM kalon si UTF-8, por lë bajte NUL që PostgreSQL i refuzon.
+  if (text.includes('\0')) {
+    throw new Error(`Migrimi përmban bajte NUL (mos përdorni UTF-16): ${name}`);
+  }
+
+  return text;
+}
+
 // Checksum-i nuk duhet të ndryshojë nga BOM ose fundet e rreshtave të Windows.
 export function normalizeSql(text) {
   return text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
@@ -39,7 +61,8 @@ export async function loadMigrations(directory = migrationsDirectory) {
       throw new Error(`Numër i përsëritur migrimi: ${name}`);
     }
 
-    const sql = normalizeSql(await readFile(new URL(name, directory), 'utf8'));
+    const bytes = await readFile(new URL(name, directory));
+    const sql = normalizeSql(decodeSql(bytes, name));
 
     if (!sql.trim()) {
       throw new Error(`Migrim bosh: ${name}`);
